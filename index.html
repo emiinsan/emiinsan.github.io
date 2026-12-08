@@ -57,7 +57,8 @@ footer{text-align:center;background:#065d38;color:white;padding:25px}
 <input id="category" placeholder="Ангилал">
 <input id="price" type="number" min="0" placeholder="Үнэ">
 <input id="stock" type="number" min="0" placeholder="Үлдэгдэл">
-<input id="image" type="url" placeholder="Зургийн URL">
+<input id="image" type="file"
+accept="image/jpeg,image/png,image/webp">
 <input id="description" placeholder="Тайлбар">
 <button onclick="addProduct()">Бараа хадгалах</button>
 <p>Шинэ бараа анх идэвхгүй хадгалагдана.</p>
@@ -187,6 +188,33 @@ async function logout(){
   await loadProducts();
 }
 
+
+async function uploadImage(){
+  const file = el("image").files[0];
+  if(!file) return null;
+
+  const types = {
+    "image/jpeg":"jpg",
+    "image/png":"png",
+    "image/webp":"webp"
+  };
+
+  if(!types[file.type] || file.size > 5242880){
+    throw new Error("JPG, PNG, WEBP зураг 5MB-аас бага байна.");
+  }
+
+  const path = crypto.randomUUID() + "." + types[file.type];
+
+  const {error} = await db.storage
+    .from("product-images")
+    .upload(path,file,{upsert:false});
+
+  if(error) throw error;
+
+  return db.storage
+    .from("product-images")
+    .getPublicUrl(path).data.publicUrl;
+}
 async function addProduct(){
   const name = el("name").value.trim();
   const price = Number(el("price").value);
@@ -204,7 +232,7 @@ async function addProduct(){
     category:el("category").value,
     price,
     stock,
-    image_url:el("image").value,
+    image_url:await uploadImage(),
     description:el("description").value,
     active:false,
     online_allowed:false

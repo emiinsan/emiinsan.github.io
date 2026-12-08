@@ -12,12 +12,17 @@ body{margin:0;font-family:Arial;background:#f1f7f3;color:#243b30}
 header{background:#087b49;color:white;padding:30px;text-align:center}
 main{max-width:1100px;margin:auto;padding:20px}
 section{background:white;padding:20px;border-radius:12px;margin-bottom:20px}
-input,button{padding:12px;margin:5px 0;border-radius:8px;font-size:16px}
-input{width:100%;border:1px solid #ccc}
-button{background:#087b49;color:white;border:0;cursor:pointer}
-#products{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px}
-.product{background:#fff;padding:20px;border:1px solid #ddd;border-radius:12px}
+input,button,textarea{padding:12px;margin:5px 0;border-radius:8px;font-size:16px}
+input,textarea{width:100%;border:1px solid #ccc}
+button{background:#087b49;color:white;border:0;cursor:pointer;margin-right:5px}
+button:disabled{opacity:.5;cursor:wait}
+.red{background:#c62828}
+.blue{background:#1565c0}
+.gray{background:#666}
+#products,#adminProducts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
+.product{background:white;padding:16px;border:1px solid #ddd;border-radius:12px}
 .product img{width:100%;height:180px;object-fit:contain}
+.price{color:#087b49;font-size:22px;font-weight:bold}
 footer{text-align:center;background:#065d38;color:white;padding:25px}
 [hidden]{display:none!important}
 </style>
@@ -35,8 +40,8 @@ footer{text-align:center;background:#065d38;color:white;padding:25px}
 
 <section>
 <h2>Бүтээгдэхүүн</h2>
-<input id="search" placeholder="Бараа хайх..." oninput="renderProducts()">
-<p id="status">Мэдээллийн сантай холбогдож байна...</p>
+<input id="search" placeholder="Нэр, ангиллаар хайх..." oninput="renderProducts()">
+<p id="status">Уншиж байна...</p>
 <div id="products"></div>
 </section>
 
@@ -48,52 +53,124 @@ footer{text-align:center;background:#065d38;color:white;padding:25px}
 </section>
 
 <section id="account" hidden>
-<button onclick="logout()">Гарах</button>
+<button class="gray" onclick="logout()">Гарах</button>
 </section>
 
 <section id="admin" hidden>
-<h2>Бараа нэмэх</h2>
+<h2 id="formTitle">Бараа нэмэх</h2>
+
+<label>Барааны нэр</label>
 <input id="name" placeholder="Барааны нэр">
+
+<label>Ангилал</label>
 <input id="category" placeholder="Ангилал">
+
+<label>Үнэ</label>
 <input id="price" type="number" min="0" placeholder="Үнэ">
+
+<label>Үлдэгдэл</label>
 <input id="stock" type="number" min="0" placeholder="Үлдэгдэл">
-<input id="image" type="file"
-accept="image/jpeg,image/png,image/webp">
-<input id="description" placeholder="Тайлбар">
-<button onclick="addProduct()">Бараа хадгалах</button>
-<p>Шинэ бараа анх идэвхгүй хадгалагдана.</p>
-<h3>Барааны удирдлага</h3>
+
+<label>Барааны зураг</label>
+<input id="image" type="file" accept="image/jpeg,image/png,image/webp">
+
+<img id="preview" hidden style="max-width:180px;max-height:180px">
+
+<p>Зураг солихгүй бол хуучин зураг хэвээр үлдэнэ.</p>
+
+<label>Тайлбар</label>
+<textarea id="description" placeholder="Барааны тайлбар"></textarea>
+
+<button id="saveButton" onclick="saveProduct()">Бараа хадгалах</button>
+<button class="gray" onclick="resetForm()">Цэвэрлэх</button>
+
+<hr>
+
+<h2>Барааны удирдлага</h2>
+<input id="adminSearch" placeholder="Бараа хайх..." oninput="renderAdminProducts()">
 <div id="adminProducts"></div>
 </section>
 
 <section>
 <h2>Холбоо барих</h2>
-<p>Утас: 80797994</p>
+<p>Утас: <a href="tel:80797994">80797994</a></p>
 <p>Өмнөговь аймаг, 3-р баг, БОЭТ-ийн хойно, 108/1 байр, Оюут ресиденс.</p>
 <a href="https://www.facebook.com/share/1CHogQfJMJ/?mibextid=wwXIfr">Facebook хуудас</a>
 </section>
 
 </main>
 
-<footer>
-© 2026 Тэлмэн эмийн сан
-</footer>
+<footer>© 2026 Тэлмэн эмийн сан</footer>
 
 <script>
 const db = supabase.createClient(
-  "https://yarrmaoaepdywanidxuk.supabase.co",
-  "sb_publishable_uFavM-TB62IVHGNjMwa8Tg_d3L3oMJn"
+"https://yarrmaoaepdywanidxuk.supabase.co",
+"sb_publishable_uFavM-TB62IVHGNjMwa8Tg_d3L3oMJn"
 );
 
 const el = id => document.getElementById(id);
+
 let products = [];
+let adminProducts = [];
+let editing = null;
+
+function paragraph(text){
+  const p = document.createElement("p");
+  p.textContent = text;
+  return p;
+}
+
+function makeButton(text,fn,cls=""){
+  const b = document.createElement("button");
+  b.textContent = text;
+  b.className = cls;
+  b.onclick = fn;
+  return b;
+}
+
+function validImage(url){
+  return typeof url === "string" &&
+    url.startsWith("https://");
+}
+
+function productCard(p){
+  const card = document.createElement("div");
+  card.className = "product";
+
+  if(validImage(p.image_url)){
+    const img = document.createElement("img");
+    img.src = p.image_url;
+    img.alt = p.name;
+    img.loading = "lazy";
+    card.append(img);
+  }
+
+  const name = document.createElement("h3");
+  name.textContent = p.name;
+
+  const price = paragraph(
+    Number(p.price).toLocaleString() + " ₮"
+  );
+  price.className = "price";
+
+  card.append(
+    name,
+    paragraph(p.category || ""),
+    price,
+    paragraph("Үлдэгдэл: " + p.stock),
+    paragraph(p.description || "")
+  );
+
+  return card;
+}
 
 async function loadProducts(){
   const {data,error} = await db
     .from("products")
     .select("*")
     .eq("active",true)
-    .eq("online_allowed",true);
+    .eq("online_allowed",true)
+    .order("id",{ascending:false});
 
   if(error){
     el("status").textContent = error.message;
@@ -101,46 +178,28 @@ async function loadProducts(){
   }
 
   products = data || [];
-  el("status").textContent = "Мэдээллийн сантай холбогдлоо.";
+  el("status").textContent =
+    "Нийт " + products.length + " бүтээгдэхүүн";
   renderProducts();
+}
+
+function matches(p,q){
+  return (p.name+" "+(p.category||""))
+    .toLowerCase().includes(q);
 }
 
 function renderProducts(){
   const area = el("products");
   area.replaceChildren();
-  const q = el("search").value.toLowerCase();
 
-  const list = products.filter(p =>
-    p.name.toLowerCase().includes(q)
-  );
+  const q = el("search").value.toLowerCase();
+  const list = products.filter(p=>matches(p,q));
 
   if(!list.length){
-    area.textContent = "Одоогоор бараа байхгүй байна.";
+    area.textContent = "Бараа олдсонгүй.";
   }
 
-  list.forEach(p=>{
-    const card = document.createElement("div");
-    card.className = "product";
-
-    if(p.image_url && p.image_url.startsWith("https://")){
-      const img = document.createElement("img");
-      img.src = p.image_url;
-      img.alt = p.name;
-      card.append(img);
-    }
-
-    const name = document.createElement("h3");
-    name.textContent = p.name;
-
-    const price = document.createElement("p");
-    price.textContent = Number(p.price).toLocaleString() + " ₮";
-
-    const stock = document.createElement("p");
-    stock.textContent = "Үлдэгдэл: " + p.stock;
-
-    card.append(name,price,stock);
-    area.append(card);
-  });
+  list.forEach(p=>area.append(productCard(p)));
 }
 
 async function login(){
@@ -152,7 +211,7 @@ async function login(){
   el("password").value = "";
 
   if(error){
-    alert("Нэвтрэхэд алдаа гарлаа: " + error.message);
+    alert("Нэвтрэхэд алдаа гарлаа: "+error.message);
     return;
   }
 
@@ -180,14 +239,21 @@ async function checkAdmin(){
 }
 
 async function logout(){
-  await db.auth.signOut();
+  const {error} = await db.auth.signOut();
+
+  if(error){
+    alert(error.message);
+    return;
+  }
+
   el("admin").hidden = true;
   el("account").hidden = true;
   el("loginPanel").hidden = false;
+  adminProducts = [];
   el("adminProducts").replaceChildren();
+  resetForm();
   await loadProducts();
 }
-
 
 async function uploadImage(){
   const file = el("image").files[0];
@@ -200,10 +266,10 @@ async function uploadImage(){
   };
 
   if(!types[file.type] || file.size > 5242880){
-    throw new Error("JPG, PNG, WEBP зураг 5MB-аас бага байна.");
+    throw new Error("Зураг JPG, PNG, WEBP төрөлтэй, 5MB хүртэл байна.");
   }
 
-  const path = crypto.randomUUID() + "." + types[file.type];
+  const path = crypto.randomUUID()+"."+types[file.type];
 
   const {error} = await db.storage
     .from("product-images")
@@ -211,89 +277,210 @@ async function uploadImage(){
 
   if(error) throw error;
 
-  return db.storage
+  const url = db.storage
     .from("product-images")
     .getPublicUrl(path).data.publicUrl;
+
+  return {path,url};
 }
-async function addProduct(){
+
+async function saveProduct(){
   const name = el("name").value.trim();
   const price = Number(el("price").value);
   const stock = Number(el("stock").value);
 
   if(!name || !el("price").value ||
-     !Number.isSafeInteger(price) || price < 0 ||
-     !Number.isSafeInteger(stock) || stock < 0){
+     !el("stock").value ||
+     !Number.isSafeInteger(price) || price<0 ||
+     !Number.isSafeInteger(stock) || stock<0 ||
+     stock>2147483647){
     alert("Барааны мэдээллээ зөв оруулна уу.");
     return;
   }
 
-  const {error} = await db.from("products").insert({
-    name,
-    category:el("category").value,
-    price,
-    stock,
-    image_url:await uploadImage(),
-    description:el("description").value,
-    active:false,
-    online_allowed:false
-  });
+  el("saveButton").disabled = true;
+  let uploaded = null;
+  let saved = false;
+
+  try{
+    uploaded = await uploadImage();
+
+    const item = {
+      name,
+      category:el("category").value.trim(),
+      price,
+      stock,
+      description:el("description").value.trim(),
+      image_url:uploaded
+        ? uploaded.url
+        : editing?.image_url || null
+    };
+
+    let result;
+
+    if(editing){
+      result = await db.from("products")
+        .update(item)
+        .eq("id",editing.id)
+        .select("id").single();
+    }else{
+      result = await db.from("products").insert({
+        ...item,
+        active:false,
+        online_allowed:false
+      }).select("id").single();
+    }
+
+    if(result.error) throw result.error;
+
+    saved = true;
+    alert("Бараа амжилттай хадгалагдлаа.");
+    resetForm();
+    await loadAdminProducts();
+    await loadProducts();
+
+  }catch(error){
+    if(uploaded && !saved){
+      await db.storage.from("product-images")
+        .remove([uploaded.path]);
+    }
+    alert("Алдаа: "+error.message);
+  }finally{
+    el("saveButton").disabled = false;
+  }
+}
+
+function editProduct(p){
+  editing = p;
+
+  el("formTitle").textContent = "Бараа засах";
+  el("name").value = p.name;
+  el("category").value = p.category || "";
+  el("price").value = p.price;
+  el("stock").value = p.stock;
+  el("description").value = p.description || "";
+  el("image").value = "";
+
+  el("preview").hidden = !validImage(p.image_url);
+
+  if(validImage(p.image_url)){
+    el("preview").src = p.image_url;
+  }
+
+  el("saveButton").textContent = "Өөрчлөлт хадгалах";
+
+  el("admin").scrollIntoView({behavior:"smooth"});
+}
+
+function resetForm(){
+  editing = null;
+
+  ["name","category","price","stock","description","image"]
+    .forEach(id=>el(id).value="");
+
+  el("preview").hidden = true;
+  el("preview").removeAttribute("src");
+  el("formTitle").textContent = "Бараа нэмэх";
+  el("saveButton").textContent = "Бараа хадгалах";
+}
+
+async function deleteProduct(p){
+  if(!confirm(p.name+" барааг устгах уу?")) return;
+
+  const {error} = await db.from("products")
+    .delete()
+    .eq("id",p.id)
+    .select("id").single();
+
+  if(error){
+    if(error.code === "23503"){
+      alert("Энэ бараа захиалгын түүхтэй тул устгах боломжгүй. Нуух товч ашиглана уу.");
+    }else{
+      alert(error.message);
+    }
+    return;
+  }
+
+  if(editing?.id === p.id) resetForm();
+
+  alert("Бараа устгагдлаа.");
+  await loadAdminProducts();
+  await loadProducts();
+}
+
+async function toggleProduct(p){
+  const active = !(p.active && p.online_allowed);
+
+  if(active && !confirm(
+    "Энэ барааг онлайнаар худалдах хууль, зөвшөөрлийн шаардлагыг шалгасан уу?"
+  )) return;
+
+  const {error} = await db.from("products")
+    .update({
+      active:active,
+      online_allowed:active
+    })
+    .eq("id",p.id)
+    .select("id").single();
 
   if(error){
     alert(error.message);
     return;
   }
 
-  alert("Бараа хадгалагдлаа.");
   await loadAdminProducts();
+  await loadProducts();
 }
 
 async function loadAdminProducts(){
   const {data,error} = await db
-    .from("products").select("*");
-
-  const area = el("adminProducts");
-  area.replaceChildren();
+    .from("products")
+    .select("*")
+    .order("id",{ascending:false});
 
   if(error){
-    area.textContent = error.message;
+    el("adminProducts").textContent = error.message;
     return;
   }
 
-  data.forEach(p=>{
-    const row = document.createElement("div");
-    const label = document.createElement("p");
-    label.textContent = p.name + " — " + p.price + " ₮";
+  adminProducts = data || [];
+  renderAdminProducts();
+}
 
-    const button = document.createElement("button");
-    button.textContent = p.active ? "Нуух" : "Идэвхжүүлэх";
+function renderAdminProducts(){
+  const area = el("adminProducts");
+  area.replaceChildren();
 
-    button.onclick = async ()=>{
-      if(!p.active && !confirm(
-        "Энэ барааг онлайнаар худалдах хууль, зөвшөөрлийн шаардлагыг шалгасан уу?"
-      )) return;
+  const q = el("adminSearch").value.toLowerCase();
 
-      const {error} = await db.from("products")
-        .update({
-          active:!p.active,
-          online_allowed:!p.active
-        }).eq("id",p.id);
+  const list = adminProducts.filter(p=>matches(p,q));
 
-      if(error){
-        alert(error.message);
-        return;
-      }
+  if(!list.length){
+    area.textContent = "Бараа байхгүй байна.";
+  }
 
-      await loadAdminProducts();
-      await loadProducts();
-    };
+  list.forEach(p=>{
+    const card = productCard(p);
 
-    row.append(label,button);
-    area.append(row);
+    const active = p.active && p.online_allowed;
+
+    card.append(
+      paragraph(active?"Төлөв: Идэвхтэй":"Төлөв: Нууц"),
+      makeButton("Засах",()=>editProduct(p),"blue"),
+      makeButton(
+        active?"Нуух":"Идэвхжүүлэх",
+        ()=>toggleProduct(p)
+      ),
+      makeButton("Устгах",()=>deleteProduct(p),"red")
+    );
+
+    area.append(card);
   });
 }
 
 loadProducts();
 checkAdmin();
 </script>
+
 </body>
 </html>
